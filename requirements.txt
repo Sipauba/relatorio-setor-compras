@@ -1,1 +1,4 @@
 oracledb>=4.0.1
+pandas>=3.0.0
+openpyxl>=3.1.0
+tkcalendar>=1.6.1
