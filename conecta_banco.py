@@ -4,10 +4,15 @@ from credenciais_oracle import host, senha, servico, usuario
 
 
 try:
-    import cx_Oracle
-except ImportError as exc:
-    cx_Oracle = None
-    _erro_importacao = exc
+    import oracledb as oracle_db
+except ImportError as exc_oracledb:
+    try:
+        import cx_Oracle as oracle_db
+    except ImportError:
+        oracle_db = None
+        _erro_importacao = exc_oracledb
+    else:
+        _erro_importacao = None
 else:
     _erro_importacao = None
 
@@ -23,10 +28,10 @@ class BancoErro(RuntimeError):
 
 
 def _validar_configuracao():
-    if cx_Oracle is None:
+    if oracle_db is None:
         raise BancoErro(
-            "A biblioteca cx_Oracle nao esta instalada neste ambiente. "
-            "Instale a dependencia ou execute o programa no computador onde ela ja esta configurada."
+            "A biblioteca oracledb nao esta instalada neste ambiente. "
+            "Instale com: python -m pip install oracledb"
         ) from _erro_importacao
 
     campos_vazios = [
@@ -60,9 +65,9 @@ def _iniciar_cliente_oracle():
 
     try:
         if diretorio_client:
-            cx_Oracle.init_oracle_client(lib_dir=diretorio_client)
+            oracle_db.init_oracle_client(lib_dir=diretorio_client)
         else:
-            cx_Oracle.init_oracle_client()
+            oracle_db.init_oracle_client()
     except Exception as exc:
         mensagem = str(exc)
         if "already been initialized" not in mensagem:
@@ -79,7 +84,7 @@ def get_connection():
 
     if _conexao is None:
         try:
-            _conexao = cx_Oracle.connect(usuario, senha, f"{host}/{servico}")
+            _conexao = oracle_db.connect(user=usuario, password=senha, dsn=f"{host}/{servico}")
         except Exception as exc:
             raise BancoErro(
                 "Nao foi possivel conectar ao banco Oracle. "
@@ -105,4 +110,4 @@ def executar_consulta(sql, parametros=None):
 
 
 def eh_lob(valor):
-    return cx_Oracle is not None and isinstance(valor, cx_Oracle.LOB)
+    return oracle_db is not None and isinstance(valor, oracle_db.LOB)

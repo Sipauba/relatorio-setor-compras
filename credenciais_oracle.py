@@ -1,4 +1,0 @@
-host = ''
-servico = ''
-usuario = ''
-senha = ''
