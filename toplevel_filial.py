@@ -1,80 +1,84 @@
-from tkinter import Button, Toplevel, Frame, IntVar, Checkbutton, Scrollbar, Canvas
-from conecta_banco import cursor
+from tkinter import Canvas, IntVar, Toplevel, ttk
+
+from app_feedback import mostrar_erro
+from conecta_banco import executar_consulta
+from ui_theme import PALETTE, centralizar_janela
 from variaveis import atualiza_codigo_filial_sql
 
 
-consulta_filial = "SELECT codigo, razaosocial FROM pcfilial WHERE dtexclusao IS NULL ORDER BY codigo"
-cursor.execute(consulta_filial)
-resultado_filial = cursor.fetchall()
-codigo_filial_sql =''
+def _consultar_filiais():
+    sql = "SELECT codigo, razaosocial FROM pcfilial WHERE dtexclusao IS NULL ORDER BY codigo"
+    dados, _ = executar_consulta(sql)
+    return dados
+
 
 def toplevel_filial(root):
-    toplevel_filial = Toplevel(root)
-    toplevel_filial.title('FILIAIS')
-    largura = 400
-    altura = 400
-    largura_screen = root.winfo_screenwidth()
-    altura_screen = root.winfo_screenheight()
-    posx = largura_screen/2 - largura/2
-    posy = altura_screen/2 - altura/2
-    toplevel_filial.geometry('%dx%d+%d+%d' % (largura, altura, posx, posy))
-    toplevel_filial.grab_set()
+    janela = Toplevel(root)
+    janela.title("Filiais")
+    janela.configure(bg=PALETTE["background"])
+    centralizar_janela(janela, 430, 460, root)
+    janela.grab_set()
 
-    # Criar um Canvas e um Frame interno
-    canvas_filial = Canvas(toplevel_filial, borderwidth=0)
-    canvas_filial.pack(side="left", fill="both", expand=True, pady=(0,40))
-    
-    frame_canvas = Frame(canvas_filial)
-    
-    canvas_filial.create_window((4, 4), window=frame_canvas, anchor="nw", tags="frame")
-    
-    vsb = Scrollbar(toplevel_filial, orient="vertical", command=canvas_filial.yview)
-    vsb.pack(side="right", fill="y", pady=(0,40))
-    
-    canvas_filial.configure(yscrollcommand=vsb.set)
-    
-    def on_configure(event):
-        canvas_filial.configure(scrollregion=canvas_filial.bbox("all"))
+    try:
+        resultado_filial = _consultar_filiais()
+    except Exception as erro:
+        janela.destroy()
+        mostrar_erro(
+            "Erro ao carregar filiais",
+            "Nao foi possivel carregar a lista de filiais. Confira a conexao com o banco.",
+            erro,
+        )
+        return None
 
-    canvas_filial.bind("<Configure>", on_configure)
+    conteudo = ttk.Frame(janela, padding=12)
+    conteudo.pack(fill="both", expand=True)
+    conteudo.columnconfigure(0, weight=1)
+    conteudo.rowconfigure(1, weight=1)
 
-    lista_filiais = []
-    
-    def atualizar_selecao():
-        nonlocal lista_filiais  # Usar nonlocal para acessar a variável da função externa
+    ttk.Label(conteudo, text="Selecione uma ou mais filiais").grid(row=0, column=0, sticky="w", pady=(0, 8))
 
-        # Limpar a lista de códigos selecionados
-        lista_filiais = []
+    canvas = Canvas(conteudo, borderwidth=0, highlightthickness=0, background="#ffffff")
+    frame_canvas = ttk.Frame(canvas)
+    scrollbar = ttk.Scrollbar(conteudo, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=scrollbar.set)
 
-        for i, checkbox_var in enumerate(checkbox_vars):
-            if checkbox_var.get():
-                codigo = resultado_filial[i][0]
-                lista_filiais.append(codigo)  # Adicionar código à lista
+    canvas.grid(row=1, column=0, sticky="nsew")
+    scrollbar.grid(row=1, column=1, sticky="ns")
+    canvas.create_window((0, 0), window=frame_canvas, anchor="nw")
 
-        global codigo_filial_sql
-        codigo_filial_sql = ', '.join(map(str, lista_filiais))
-        atualiza_codigo_filial_sql(codigo_filial_sql)
-        
-        toplevel_filial.destroy()
-        
-        return codigo_filial_sql
-    
+    def atualizar_scroll(event=None):
+        canvas.configure(scrollregion=canvas.bbox("all"))
+
+    frame_canvas.bind("<Configure>", atualizar_scroll)
 
     checkbox_vars = []
-
-    # Criação dos checkboxes e rótulos na janela
     for i, (codigo, razaosocial) in enumerate(resultado_filial):
         var = IntVar()
         checkbox_vars.append(var)
-        checkbox = Checkbutton(frame_canvas, text=f"{codigo} - {razaosocial}", variable=var)
-        checkbox.grid(row=i, column=0, sticky='w', padx=(0, 50))
+        ttk.Checkbutton(frame_canvas, text=f"{codigo} - {razaosocial}", variable=var).grid(
+            row=i,
+            column=0,
+            sticky="w",
+            padx=(8, 18),
+            pady=2,
+        )
 
-    frame_canvas.update_idletasks()
-    canvas_filial.config(scrollregion=canvas_filial.bbox("all"))
-    
-    botao_filial_confirmar = Button(toplevel_filial, text='CONFIRMAR', bg='silver', command=atualizar_selecao)
-    botao_filial_confirmar.place(x=230, y=370)
+    acoes = ttk.Frame(conteudo)
+    acoes.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
 
-    botao_filial_cancelar = Button(toplevel_filial, text='CANCELAR', command=toplevel_filial.destroy)
-    botao_filial_cancelar.place(x=320, y=370)
+    def atualizar_selecao():
+        lista_filiais = [
+            resultado_filial[i][0]
+            for i, checkbox_var in enumerate(checkbox_vars)
+            if checkbox_var.get()
+        ]
+        atualiza_codigo_filial_sql(", ".join(map(str, lista_filiais)))
+        janela.destroy()
 
+    ttk.Button(acoes, text="Confirmar", style="Accent.TButton", command=atualizar_selecao).pack(
+        side="left",
+        padx=(0, 8),
+    )
+    ttk.Button(acoes, text="Cancelar", command=janela.destroy).pack(side="left")
+
+    return janela

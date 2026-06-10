@@ -1,45 +1,64 @@
-from tkinter import Frame, Label, SOLID
-from tkcalendar import DateEntry
-from variaveis import atualizar_data_inicial_sql, atualizar_data_final_sql
+from datetime import date
+from tkinter import ttk
+
+from variaveis import atualizar_data_final_sql, atualizar_data_inicial_sql
+
+try:
+    from tkcalendar import DateEntry
+except ImportError:
+    DateEntry = None
 
 
 def frame_data(root):
-    frame_data = Frame(root,
-                       #relief=SOLID,
-                       #bd=1,
-                       )
-    frame_data.place(x=158, y=5)
-    
-    def salvar_datas(event):
-        data_ini = data_inicial.get_date()
-        data_fim = data_final.get_date()
+    frame = ttk.Frame(root)
+    frame.pack(anchor="w", fill="x")
 
-        global data_ini_formatada
-        global data_fim_formatada
-        # Formatar as datas no formato desejado (dia-mês-ano)
-        formato_data = "%d-%b-%Y"
-        data_ini_formatada = data_ini.strftime(formato_data)
-        data_fim_formatada = data_fim.strftime(formato_data)
+    hoje = date.today()
+    primeiro_dia = hoje.replace(day=1)
 
-        atualizar_data_inicial_sql(data_ini_formatada)
-        atualizar_data_final_sql(data_fim_formatada)
-    
-    
-    label_data_ini = Label(frame_data, text='EMISSÃO', font=('Arial', 9))
-    label_data_ini.grid(row=0, column=1, pady=(20,0), padx=(0,0), sticky='w')
-    
-    data_inicial = DateEntry(frame_data, date_pattern='dd/mm/yyyy')
-    data_inicial.grid(row=1, column=1, pady=(3,0), padx=(0,0), sticky='n')
-    data_inicial.bind("<<DateEntrySelected>>", salvar_datas)  # Associa o evento à função
-    #data_inicial.set_date(None)
-    
-    label_a = Label(frame_data, text='a', font=('Arial', 9))
-    label_a.grid(row=1, column=2)
+    def valor_data(campo):
+        if hasattr(campo, "get_date"):
+            return campo.get_date().strftime("%Y-%m-%d")
+        return campo.get().strip()
 
-    data_final = DateEntry(frame_data, date_pattern='dd/mm/yyyy')
-    data_final.grid(row=1, column=3, pady=(3,0), padx=(0,20), sticky='n')
-    data_final.bind("<<DateEntrySelected>>", salvar_datas)  # Associa o evento à função
-    #data_final.set_date(None)
-    
-    return frame_data
-    salvar_datas(None)
+    def salvar_datas(event=None):
+        atualizar_data_inicial_sql(valor_data(data_inicial))
+        atualizar_data_final_sql(valor_data(data_final))
+
+    ttk.Label(frame, text="EMISSAO").grid(row=0, column=0, columnspan=3, sticky="w")
+
+    if DateEntry is None:
+        ttk.Label(
+            frame,
+            text="tkcalendar ausente: digite dd/mm/aaaa",
+            style="Muted.TLabel",
+        ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(3, 0))
+        data_inicial = ttk.Entry(frame, width=14)
+        data_inicial.insert(0, primeiro_dia.strftime("%d/%m/%Y"))
+        linha_campos = 2
+    else:
+        data_inicial = DateEntry(frame, date_pattern="dd/mm/yyyy", width=12)
+        data_inicial.set_date(primeiro_dia)
+        data_inicial.bind("<<DateEntrySelected>>", salvar_datas)
+        linha_campos = 1
+
+    data_inicial.grid(row=linha_campos, column=0, pady=(3, 0), sticky="w")
+    data_inicial.bind("<FocusOut>", salvar_datas)
+    data_inicial.bind("<KeyRelease>", salvar_datas)
+
+    ttk.Label(frame, text="a").grid(row=linha_campos, column=1, padx=8, pady=(3, 0))
+
+    if DateEntry is None:
+        data_final = ttk.Entry(frame, width=14)
+        data_final.insert(0, hoje.strftime("%d/%m/%Y"))
+    else:
+        data_final = DateEntry(frame, date_pattern="dd/mm/yyyy", width=12)
+        data_final.set_date(hoje)
+        data_final.bind("<<DateEntrySelected>>", salvar_datas)
+
+    data_final.grid(row=linha_campos, column=2, pady=(3, 0), sticky="w")
+    data_final.bind("<FocusOut>", salvar_datas)
+    data_final.bind("<KeyRelease>", salvar_datas)
+
+    salvar_datas()
+    return frame

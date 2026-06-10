@@ -1,49 +1,129 @@
+from datetime import date, datetime
+from decimal import Decimal
 from tkinter import ttk
 
-def treeview(root) : 
+
+COLUNAS = (
+    "dtemissao",
+    "codfilial",
+    "numped",
+    "codfornec",
+    "fornecedor",
+    "codcomprador",
+    "vltotal",
+    "tipo_pedido",
+    "status_entrega",
+    "notas_fiscais",
+    "prev_ent",
+    "dias",
+    "obs",
+    "dtfatur",
+)
+
+CABECALHOS = (
+    "DT EMISSAO",
+    "FILIAL",
+    "PEDIDO",
+    "COD FORN",
+    "FORNECEDOR",
+    "COMPRADOR",
+    "VL PEDIDO",
+    "TIPO",
+    "SITUACAO",
+    "NF",
+    "PREV ENT.",
+    "DIAS",
+    "OBS",
+    "DT FATUR.",
+)
+
+LARGURAS = (90, 62, 82, 82, 250, 92, 105, 110, 175, 125, 95, 62, 260, 95)
+
+tree = None
+
+
+def _formatar_moeda(valor):
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return "" if valor is None else str(valor)
+
+    texto = f"{numero:,.2f}"
+    return texto.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _formatar_data(valor):
+    if valor is None:
+        return ""
+    if isinstance(valor, (datetime, date)):
+        return valor.strftime("%d/%m/%Y")
+    return str(valor)
+
+
+def _formatar_valor(valor, indice):
+    if indice in (0, 10, 13):
+        return _formatar_data(valor)
+    if indice == 6:
+        return _formatar_moeda(valor)
+    if isinstance(valor, Decimal):
+        return str(valor)
+    return "" if valor is None else str(valor)
+
+
+def _tag_status(linha):
+    if len(linha) < 9:
+        return ""
+
+    status = str(linha[8]).upper()
+    return {
+        "TOTAL": "status_total",
+        "PARCIAL": "status_parcial",
+        "AGUARDANDO FATURAMENTO": "status_faturamento",
+        "AGUARDANDO ENTREGA": "status_entrega",
+    }.get(status, "")
+
+
+def treeview(root):
     global tree
-    # Define a quantidade de colunas
-    tree = ttk.Treeview(root, columns=('coluna1','coluna2','coluna3','coluna4','coluna5','coluna6','coluna7','coluna8','coluna9','coluna10', 'coluna11', 'coluna12'))
 
-    # Centraliza o conteúdo de todas as colunas
-    for coluna in ('coluna1','coluna2','coluna3','coluna4','coluna5','coluna6','coluna7','coluna8','coluna9','coluna10', 'coluna11','coluna12'):
-        tree.column(coluna, anchor = 'center')
-        
-    # Nomeia o cabeçalho das colunas
-    tree.heading('coluna1', text = 'DTEMISSÃO')
-    tree.heading('coluna2', text = 'FILIAL')
-    tree.heading('coluna3', text = 'NºPEDIDO')
-    tree.heading('coluna4', text = 'CODFORNEC')
-    tree.heading('coluna5', text = 'FORNEC')
-    tree.heading('coluna6', text = 'COMPRADOR')
-    tree.heading('coluna7', text = 'VLPEDIDO')
-    tree.heading('coluna8', text = 'TIPO')
-    tree.heading('coluna9', text = 'SITUAÇÃO')
-    tree.heading('coluna10', text = 'NF')
-    tree.heading('coluna11', text = 'PREVENT')
-    tree.heading('coluna12', text = 'DIAS')
+    container = ttk.Frame(root)
+    container.pack(expand=True, fill="both")
+    container.columnconfigure(0, weight=1)
+    container.rowconfigure(0, weight=1)
 
-    # Define uma largura padrão para cada coluna
-    tree.column('coluna1', width = 60)
-    tree.column('coluna2', width = 60)
-    tree.column('coluna3', width = 60)
-    tree.column('coluna4', width = 60)
-    tree.column('coluna5', width = 60)
-    tree.column('coluna6', width = 60)
-    tree.column('coluna7', width = 60)
-    tree.column('coluna8', width = 60)
-    tree.column('coluna9', width = 60)
-    tree.column('coluna10', width = 60)
-    tree.column('coluna11', width = 60)
-    tree.column('coluna12', width = 60)
+    tree = ttk.Treeview(container, columns=COLUNAS, show="headings", selectmode="browse")
 
-    # Essa linha abaixo esconde a primeira coluna obrigatória do tkinter
-    tree.column('#0', width = 0)
+    for coluna, cabecalho, largura in zip(COLUNAS, CABECALHOS, LARGURAS):
+        tree.heading(coluna, text=cabecalho)
+        tree.column(coluna, width=largura, minwidth=55, anchor="center", stretch=False)
 
-    # Define a posição e as dimenções da TreeView
-    tree.place(x = 40, y = 180, width = 910, height = 370)
-    
-    return treeview
-    
-    
+    tree.column("fornecedor", anchor="w")
+    tree.column("obs", anchor="w")
 
+    scrollbar_y = ttk.Scrollbar(container, orient="vertical", command=tree.yview)
+    scrollbar_x = ttk.Scrollbar(container, orient="horizontal", command=tree.xview)
+    tree.configure(yscrollcommand=scrollbar_y.set, xscrollcommand=scrollbar_x.set)
+
+    tree.grid(row=0, column=0, sticky="nsew")
+    scrollbar_y.grid(row=0, column=1, sticky="ns")
+    scrollbar_x.grid(row=1, column=0, sticky="ew")
+
+    tree.tag_configure("status_total", background="#ecfdf3", foreground="#166534")
+    tree.tag_configure("status_parcial", background="#eff6ff", foreground="#1d4ed8")
+    tree.tag_configure("status_faturamento", background="#fef2f2", foreground="#991b1b")
+    tree.tag_configure("status_entrega", background="#fffbeb", foreground="#92400e")
+
+    return tree
+
+
+def preencher_tree(linhas):
+    if tree is None:
+        return
+
+    tree.delete(*tree.get_children())
+
+    for linha in linhas:
+        valores = [_formatar_valor(valor, indice) for indice, valor in enumerate(linha[: len(COLUNAS)])]
+        tag = _tag_status(linha)
+        tags = (tag,) if tag else ()
+        tree.insert("", "end", values=valores, tags=tags)

@@ -1,77 +1,84 @@
-from tkinter import Button, Toplevel, Frame, SOLID, IntVar, Checkbutton, Canvas, Scrollbar
-"""import sys
-sys.path.append('../interface_otimizada')"""
-from conecta_banco import cursor
+from tkinter import Canvas, IntVar, Toplevel, ttk
+
+from app_feedback import mostrar_erro
+from conecta_banco import executar_consulta
+from ui_theme import PALETTE, centralizar_janela
 from variaveis import atualiza_codigo_comprador_sql
 
-consulta_comprador = "SELECT matricula, nome FROM pcempr WHERE codsetor = 2 AND situacao = 'A'"
-cursor.execute(consulta_comprador)
-resultado_comprador = cursor.fetchall()
-codigo_comprador_sql = ''
+
+def _consultar_compradores():
+    sql = "SELECT matricula, nome FROM pcempr WHERE codsetor = 2 AND situacao = 'A' ORDER BY nome"
+    dados, _ = executar_consulta(sql)
+    return dados
+
 
 def toplevel_comprador(root):
-    toplevel_comprador = Toplevel(root)
-    toplevel_comprador.title('COMPRADORES')
-    largura = 400
-    altura = 400
-    largura_screen = root.winfo_screenwidth()
-    altura_screen = root.winfo_screenheight()
-    posx = largura_screen/2 - largura/2
-    posy = altura_screen/2 - altura/2
-    toplevel_comprador.geometry('%dx%d+%d+%d' % (largura, altura, posx, posy))
-    toplevel_comprador.grab_set()
-    
-    # Cria um Canvas com um Frame dentro 
-    canvas_comprador = Canvas(toplevel_comprador, borderwidth=0)
-    canvas_comprador.pack(side='left', fill='both', expand=True, pady=(0,40))
-    
-    frame_canvas = Frame(canvas_comprador)
-    
-    canvas_comprador.create_window((4,4), window=frame_canvas, anchor='nw', tags='frame')
-    
-    vsb = Scrollbar(toplevel_comprador, orient='vertical', command=canvas_comprador.yview)
-    vsb.pack(side='right', fill='y', pady=(0,40))
-    
-    canvas_comprador.configure(yscrollcommand=vsb.set)
-    
-  
-    def on_configure(event):
-        canvas_comprador.configure(scrollregion=canvas_comprador.bbox('all'))
-        
-    canvas_comprador.bind('<Configure>', on_configure)
-    
-    lista_compradores = []
-    
-    def atualizar_selecao():
-        nonlocal lista_compradores
-        
-        lista_compradores = []
-        
-        for i, checkbox_var in enumerate(checkbox_vars):
-            if checkbox_var.get():
-                codigo = resultado_comprador[i][0]
-                lista_compradores.append(codigo)
-                #print(f"Selecionado: {resultado_comprador[i]}")
-        
-        codigo_comprador_sql = ', '.join(map(str, lista_compradores))
-        #print(codigo_comprador_sql)
-        atualiza_codigo_comprador_sql(codigo_comprador_sql)
-        toplevel_comprador.destroy()
+    janela = Toplevel(root)
+    janela.title("Compradores")
+    janela.configure(bg=PALETTE["background"])
+    centralizar_janela(janela, 430, 460, root)
+    janela.grab_set()
+
+    try:
+        resultado_comprador = _consultar_compradores()
+    except Exception as erro:
+        janela.destroy()
+        mostrar_erro(
+            "Erro ao carregar compradores",
+            "Nao foi possivel carregar a lista de compradores. Confira a conexao com o banco.",
+            erro,
+        )
+        return None
+
+    conteudo = ttk.Frame(janela, padding=12)
+    conteudo.pack(fill="both", expand=True)
+    conteudo.columnconfigure(0, weight=1)
+    conteudo.rowconfigure(1, weight=1)
+
+    ttk.Label(conteudo, text="Selecione um ou mais compradores").grid(row=0, column=0, sticky="w", pady=(0, 8))
+
+    canvas = Canvas(conteudo, borderwidth=0, highlightthickness=0, background="#ffffff")
+    frame_canvas = ttk.Frame(canvas)
+    scrollbar = ttk.Scrollbar(conteudo, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=scrollbar.set)
+
+    canvas.grid(row=1, column=0, sticky="nsew")
+    scrollbar.grid(row=1, column=1, sticky="ns")
+    canvas.create_window((0, 0), window=frame_canvas, anchor="nw")
+
+    def atualizar_scroll(event=None):
+        canvas.configure(scrollregion=canvas.bbox("all"))
+
+    frame_canvas.bind("<Configure>", atualizar_scroll)
 
     checkbox_vars = []
-
-    # Criação dos checkboxes e rótulos na janela
     for i, (matricula, nome) in enumerate(resultado_comprador):
         var = IntVar()
         checkbox_vars.append(var)
-        checkbox = Checkbutton(frame_canvas, text=f"{matricula} - {nome}", variable=var)
-        checkbox.grid(row=i, column=0, sticky='w')
-        
-    frame_canvas.update_idletasks()
-    canvas_comprador.config(scrollregion=canvas_comprador.bbox('all'))
+        ttk.Checkbutton(frame_canvas, text=f"{matricula} - {nome}", variable=var).grid(
+            row=i,
+            column=0,
+            sticky="w",
+            padx=(8, 18),
+            pady=2,
+        )
 
-    botao_filial_confirmar = Button(toplevel_comprador, text='CONFIRMAR', bg='silver', command=atualizar_selecao)
-    botao_filial_confirmar.place(x=230, y= 370)
+    acoes = ttk.Frame(conteudo)
+    acoes.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
 
-    botao_filial_cancelar = Button(toplevel_comprador, text='CANCELAR', command=toplevel_comprador.destroy)
-    botao_filial_cancelar.place(x=320, y=370)
+    def atualizar_selecao():
+        lista_compradores = [
+            resultado_comprador[i][0]
+            for i, checkbox_var in enumerate(checkbox_vars)
+            if checkbox_var.get()
+        ]
+        atualiza_codigo_comprador_sql(", ".join(map(str, lista_compradores)))
+        janela.destroy()
+
+    ttk.Button(acoes, text="Confirmar", style="Accent.TButton", command=atualizar_selecao).pack(
+        side="left",
+        padx=(0, 8),
+    )
+    ttk.Button(acoes, text="Cancelar", command=janela.destroy).pack(side="left")
+
+    return janela

@@ -1,14 +1,13 @@
-from tkinter import Label
 import webbrowser
+from tkinter import ttk
+
 
 def abrir_site(event):
-    url = "https://github.com/Sipauba/relatorio-setor-compras"  # Substitua pelo site desejado
-    webbrowser.open_new(url)
+    webbrowser.open_new("https://github.com/Sipauba/relatorio-setor-compras")
+
 
 def label_assinatura(root):
-    label_assinatura = Label(root, text = 'By Sipauba', fg = 'gray', cursor = 'hand2')
-    label_assinatura.place(x=40 ,y=550 )
-    label_assinatura.bind("<Button-1>", abrir_site)
-    
-    return label_assinatura
-
+    label = ttk.Label(root, text="By Sipauba", cursor="hand2", style="Link.TLabel")
+    label.bind("<Button-1>", abrir_site)
+    label.pack(side="right")
+    return label
